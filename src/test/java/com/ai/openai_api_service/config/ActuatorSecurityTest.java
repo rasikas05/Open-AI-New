@@ -30,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "presidio.enabled=false",
         "comprehend.anonymization.enabled=false",
         "lex.enabled=false",
-        "python-rag.api.enabled=false"
+        "python-rag.api.enabled=false",
+        "mcp.client.enabled=false"
 })
 class ActuatorSecurityTest {
 

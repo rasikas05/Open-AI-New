@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "comprehend.anonymization.enabled=false",
         "lex.enabled=false",
         "python-rag.api.enabled=false",
+        "mcp.client.enabled=false",
         "aws.comprehend.api-call-timeout-ms=15000",
         "aws.comprehend.api-call-attempt-timeout-ms=10000",
         "aws.comprehend.connection-timeout-ms=5000",

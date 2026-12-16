@@ -93,4 +93,49 @@ final class OpenAiChatRequestBuilder {
         }
         return body;
     }
+
+    /**
+     * Builds a Chat Completions body with rich message maps (tool_calls / tool roles) and optional tools.
+     * Additive — existing {@link #buildChatCompletionBody} String-message callers are unchanged.
+     */
+    static Map<String, Object> buildChatCompletionBodyWithTools(
+            String model,
+            String configuredReasoningEffort,
+            int defaultMaxCompletionTokens,
+            List<Map<String, Object>> messages,
+            Double temperature,
+            Integer maxTokens,
+            boolean jsonObjectResponse,
+            List<Map<String, Object>> tools,
+            String toolChoice
+    ) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", model);
+        body.put("messages", messages);
+
+        if (isGpt56Family(model)) {
+            String reasoningEffort = effectiveReasoningEffort(model, configuredReasoningEffort);
+            body.put("reasoning_effort", reasoningEffort);
+            int tokenBudget = maxTokens != null ? maxTokens : defaultMaxCompletionTokens;
+            body.put("max_completion_tokens", tokenBudget);
+            if (temperature != null && "none".equals(reasoningEffort)) {
+                body.put("temperature", temperature);
+            }
+        } else {
+            if (temperature != null) {
+                body.put("temperature", temperature);
+            }
+            if (maxTokens != null) {
+                body.put("max_tokens", maxTokens);
+            }
+        }
+        if (jsonObjectResponse) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
+        if (tools != null && !tools.isEmpty()) {
+            body.put("tools", tools);
+            body.put("tool_choice", toolChoice != null && !toolChoice.isBlank() ? toolChoice : "auto");
+        }
+        return body;
+    }
 }

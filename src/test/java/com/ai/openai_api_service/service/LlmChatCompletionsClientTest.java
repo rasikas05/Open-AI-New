@@ -102,6 +102,158 @@ class LlmChatCompletionsClientTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void completeWithTools_parsesToolCallsFinishReasonAndSendsTools() {
+        Map<String, Object> response = Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "tool_calls",
+                        "message", Map.of(
+                                "role", "assistant",
+                                "content", "",
+                                "tool_calls", List.of(Map.of(
+                                        "id", "call_abc",
+                                        "type", "function",
+                                        "function", Map.of(
+                                                "name", "listTenantProjects",
+                                                "arguments", "{}"
+                                        )
+                                ))
+                        )
+                )),
+                "usage", Map.of("prompt_tokens", 11, "completion_tokens", 7, "total_tokens", 18)
+        );
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(Map.class)))
+                .thenReturn(ResponseEntity.ok(response));
+
+        List<Map<String, Object>> tools = List.of(Map.of(
+                "type", "function",
+                "function", Map.of(
+                        "name", "listTenantProjects",
+                        "description", "List projects",
+                        "parameters", Map.of("type", "object", "properties", Map.of())
+                )
+        ));
+
+        LlmChatCompletionsClient.ToolChatCompletionResult result = client.completeWithTools(
+                List.of(Map.of("role", "user", "content", "list projects")),
+                tools,
+                0.2,
+                512,
+                "McpTool"
+        );
+
+        assertTrue(result.hasToolCalls());
+        assertEquals("tool_calls", result.finishReason());
+        assertEquals("listTenantProjects", result.toolCalls().get(0).name());
+        assertEquals("call_abc", result.toolCalls().get(0).id());
+        assertEquals(11, result.usage().getPromptTokens());
+
+        ArgumentCaptor<HttpEntity> entityCaptor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate).exchange(
+                eq("https://api.openai.com/v1/chat/completions"),
+                eq(HttpMethod.POST),
+                entityCaptor.capture(),
+                eq(Map.class)
+        );
+        Map<String, Object> body = (Map<String, Object>) entityCaptor.getValue().getBody();
+        assertTrue(body.containsKey("tools"));
+        assertEquals("auto", body.get("tool_choice"));
+        assertFalse(body.containsKey("prompt_cache_key"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void completeWithTools_bedrock_neverAppliesGroundedPromptCacheEvenWhenExplicitAndStageGrounded() {
+        ReflectionTestUtils.setField(client, "provider", "bedrock");
+        ReflectionTestUtils.setField(client, "promptCacheMode", "explicit");
+        Map<String, Object> response = Map.of(
+                "choices", List.of(Map.of(
+                        "finish_reason", "tool_calls",
+                        "message", Map.of(
+                                "role", "assistant",
+                                "content", "",
+                                "tool_calls", List.of(Map.of(
+                                        "id", "call_wx",
+                                        "type", "function",
+                                        "function", Map.of(
+                                                "name", "get_weather",
+                                                "arguments", "{\"city\":\"Paris\"}"
+                                        )
+                                ))
+                        )
+                )),
+                "usage", Map.of("prompt_tokens", 40, "completion_tokens", 12, "total_tokens", 52)
+        );
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(Map.class)))
+                .thenReturn(ResponseEntity.ok(response));
+
+        LlmChatCompletionsClient.ToolChatCompletionResult result = client.completeWithTools(
+                List.of(
+                        Map.of("role", "system", "content", "mcp system"),
+                        Map.of("role", "user", "content", "weather in Paris")
+                ),
+                List.of(Map.of(
+                        "type", "function",
+                        "function", Map.of(
+                                "name", "get_weather",
+                                "description", "weather",
+                                "parameters", Map.of("type", "object", "properties", Map.of())
+                        )
+                )),
+                0.2,
+                256,
+                "Grounded"
+        );
+
+        assertEquals("tool_calls", result.finishReason());
+        assertEquals("get_weather", result.toolCalls().get(0).name());
+        assertTrue(result.toolCalls().get(0).argumentsJson().contains("Paris"));
+        assertEquals(40, result.usage().getPromptTokens());
+        assertEquals(12, result.usage().getCompletionTokens());
+
+        ArgumentCaptor<HttpEntity> entityCaptor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate).exchange(
+                eq("https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/chat/completions"),
+                eq(HttpMethod.POST),
+                entityCaptor.capture(),
+                eq(Map.class)
+        );
+        Map<String, Object> body = (Map<String, Object>) entityCaptor.getValue().getBody();
+        assertTrue(body.containsKey("tools"));
+        assertEquals("none", body.get("reasoning_effort"));
+        assertFalse(PromptCacheProbe.bodyHasExplicitCacheOptions(body));
+        assertFalse(body.containsKey("prompt_cache_options"));
+        Object systemContent = ((List<Map<String, Object>>) body.get("messages")).get(0).get("content");
+        assertEquals("mcp system", systemContent);
+    }
+
+    @Test
+    void completeWithTools_mapsHttpErrorsToOpenAIException() {
+        ReflectionTestUtils.setField(client, "provider", "bedrock");
+        when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(Map.class)))
+                .thenThrow(HttpClientErrorException.create(
+                        HttpStatus.BAD_REQUEST,
+                        "Bad Request",
+                        null,
+                        "{\"message\":\"tools unsupported\"}".getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8
+                ));
+
+        OpenAIException ex = assertThrows(
+                OpenAIException.class,
+                () -> client.completeWithTools(
+                        List.of(Map.of("role", "user", "content", "hi")),
+                        List.of(),
+                        0.2,
+                        128,
+                        "McpTool"
+                )
+        );
+        assertEquals(400, ex.getStatusCode());
+        assertTrue(ex.getMessage().contains("Bedrock"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void complete_openai_parsesContentUsageAndTruncation() {
         Map<String, Object> response = sampleResponse("hello", "length", 10, 5, 15);
         when(restTemplate.exchange(any(String.class), eq(HttpMethod.POST), any(HttpEntity.class), eq(Map.class)))

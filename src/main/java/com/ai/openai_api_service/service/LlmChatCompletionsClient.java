@@ -21,6 +21,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -262,6 +263,182 @@ public class LlmChatCompletionsClient {
             Integer maxCompletionTokens
     ) {
         return complete(messages, temperature, maxCompletionTokens, false, null);
+    }
+
+    /**
+     * MCP-scoped Chat Completions with optional {@code tools}. Parses {@code tool_calls},
+     * {@code finish_reason}, and usage. Does not apply Grounded prompt-cache options.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public ToolChatCompletionResult completeWithTools(
+            List<Map<String, Object>> messages,
+            List<Map<String, Object>> tools,
+            Double temperature,
+            Integer maxCompletionTokens,
+            String stage
+    ) {
+        requireApiKey();
+        if (restTemplate == null) {
+            this.restTemplate = RestTemplateFactory.create(activeTimeoutMs());
+        }
+
+        String model = activeModel();
+        String reasoning = activeReasoningEffort();
+        int defaultCap = activeDefaultMaxCompletionTokens();
+
+        Map<String, Object> body = OpenAiChatRequestBuilder.buildChatCompletionBodyWithTools(
+                model,
+                reasoning,
+                defaultCap,
+                messages,
+                temperature,
+                maxCompletionTokens,
+                false,
+                tools,
+                "auto"
+        );
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(activeApiKey());
+
+        long start = System.currentTimeMillis();
+        log.info(
+                "Calling {} chat completions with tools. model={}, reasoningEffort={}, messageCount={}, toolCount={}, stage={}",
+                activeProviderLabel(),
+                model,
+                OpenAiChatRequestBuilder.effectiveReasoningEffort(model, reasoning),
+                messages != null ? messages.size() : 0,
+                tools != null ? tools.size() : 0,
+                resolveStage(stage)
+        );
+        logBedrockOutboundConfig(model, body, messages != null ? messages.size() : 0, false);
+
+        Map<String, Object> response;
+        try {
+            ResponseEntity<Map> responseEntity = restTemplate.exchange(
+                    activeUrl(),
+                    HttpMethod.POST,
+                    new HttpEntity<>(body, headers),
+                    Map.class
+            );
+            response = responseEntity.getBody();
+        } catch (HttpClientErrorException e) {
+            throw mapClientError(e);
+        } catch (ResourceAccessException e) {
+            long elapsed = System.currentTimeMillis() - start;
+            log.error("{} tools request failed after {}ms: {}", activeProviderLabel(), elapsed, e.getMessage());
+            throw new OpenAIException(
+                    activeProviderLabel() + " request timed out or failed after " + elapsed + "ms: " + e.getMessage(),
+                    504
+            );
+        }
+
+        long elapsed = System.currentTimeMillis() - start;
+        log.info("{} chat completions with tools completed in {}ms", activeProviderLabel(), elapsed);
+
+        if (response == null) {
+            throw new OpenAIException("No response from " + activeProviderLabel() + ".", 502);
+        }
+
+        logBedrockUsageDump(model, elapsed, response, "tools", stage, messages);
+
+        String content = extractContent(response);
+        boolean truncated = isTruncated(response);
+        OpenAIUsage usage = extractUsage(response, model);
+        String finishReason = extractFinishReason(response);
+        List<ToolCall> toolCalls = extractToolCalls(response);
+        Map<String, Object> assistantMessage = extractAssistantMessageMap(response);
+        return new ToolChatCompletionResult(
+                content,
+                truncated,
+                usage,
+                elapsed,
+                response,
+                finishReason,
+                toolCalls,
+                assistantMessage
+        );
+    }
+
+    String extractFinishReason(Map<String, Object> response) {
+        Object choicesObj = response.get("choices");
+        if (!(choicesObj instanceof List<?> choicesList) || choicesList.isEmpty()) {
+            return null;
+        }
+        Object firstChoice = choicesList.get(0);
+        if (!(firstChoice instanceof Map<?, ?> choiceMap)) {
+            return null;
+        }
+        Object finishReason = choiceMap.get("finish_reason");
+        return finishReason != null ? finishReason.toString() : null;
+    }
+
+    List<ToolCall> extractToolCalls(Map<String, Object> response) {
+        List<ToolCall> result = new ArrayList<>();
+        Object choicesObj = response.get("choices");
+        if (!(choicesObj instanceof List<?> choicesList) || choicesList.isEmpty()) {
+            return result;
+        }
+        Object firstChoice = choicesList.get(0);
+        if (!(firstChoice instanceof Map<?, ?> choiceMap)) {
+            return result;
+        }
+        Object messageObj = choiceMap.get("message");
+        if (!(messageObj instanceof Map<?, ?> messageMap)) {
+            return result;
+        }
+        Object toolCallsObj = messageMap.get("tool_calls");
+        if (!(toolCallsObj instanceof List<?> toolCallsList)) {
+            return result;
+        }
+        for (Object tcObj : toolCallsList) {
+            if (!(tcObj instanceof Map<?, ?> tcMap)) {
+                continue;
+            }
+            Object id = tcMap.get("id");
+            Object fnObj = tcMap.get("function");
+            if (!(fnObj instanceof Map<?, ?> fnMap)) {
+                continue;
+            }
+            Object name = fnMap.get("name");
+            Object arguments = fnMap.get("arguments");
+            if (name == null || name.toString().isBlank()) {
+                continue;
+            }
+            result.add(new ToolCall(
+                    id != null ? id.toString() : "",
+                    name.toString(),
+                    arguments != null ? arguments.toString() : "{}"
+            ));
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> extractAssistantMessageMap(Map<String, Object> response) {
+        Object choicesObj = response.get("choices");
+        if (!(choicesObj instanceof List<?> choicesList) || choicesList.isEmpty()) {
+            return Map.of("role", "assistant", "content", "");
+        }
+        Object firstChoice = choicesList.get(0);
+        if (!(firstChoice instanceof Map<?, ?> choiceMap)) {
+            return Map.of("role", "assistant", "content", "");
+        }
+        Object messageObj = choiceMap.get("message");
+        if (!(messageObj instanceof Map<?, ?> messageMap)) {
+            return Map.of("role", "assistant", "content", "");
+        }
+        Map<String, Object> copy = new java.util.LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : messageMap.entrySet()) {
+            if (e.getKey() != null) {
+                copy.put(e.getKey().toString(), e.getValue());
+            }
+        }
+        if (!copy.containsKey("role")) {
+            copy.put("role", "assistant");
+        }
+        return copy;
     }
 
     /**
@@ -560,5 +737,23 @@ public class LlmChatCompletionsClient {
             long elapsedMs,
             Map<String, Object> rawResponse
     ) {
+    }
+
+    public record ToolCall(String id, String name, String argumentsJson) {
+    }
+
+    public record ToolChatCompletionResult(
+            String content,
+            boolean truncated,
+            OpenAIUsage usage,
+            long elapsedMs,
+            Map<String, Object> rawResponse,
+            String finishReason,
+            List<ToolCall> toolCalls,
+            Map<String, Object> assistantMessage
+    ) {
+        public boolean hasToolCalls() {
+            return toolCalls != null && !toolCalls.isEmpty();
+        }
     }
 }
