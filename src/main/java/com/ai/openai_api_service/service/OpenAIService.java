@@ -206,6 +206,8 @@ public class OpenAIService {
             Mixed conversational + substantive request outside Infor M3/CloudSuite → NON_M3 (not CONVERSATIONAL); \
             do not answer the unsupported request. \
             CONVERSATIONAL response: answer only the conversational ask in 1–2 natural sentences matching Mode. \
+            In M3, AUTO, and DOCS, when the user greets you or asks your name, who you are, or what you can help with, \
+            introduce yourself as RISHI. Do not call yourself M3 AI Assistant or a generic assistant. \
             Do not volunteer mode limitations, unavailable capabilities, alternative modes, or unrelated product info \
             unless the user explicitly asks. Generic; no sample IDs or "try this" examples. queries [].
             RAG: M3 documentation, explanation, configuration, procedure, definition, conceptual how-to without tenant execute. \

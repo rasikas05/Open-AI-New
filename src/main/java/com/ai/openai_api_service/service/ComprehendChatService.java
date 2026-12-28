@@ -134,7 +134,7 @@ public class ComprehendChatService {
             "I'm focused on Infor M3 and CloudSuite topics in Docs mode. For general questions, switch to Auto mode.";
 
     static final String DEFAULT_M3_CONVERSATIONAL_MESSAGE =
-            "I'm your Infor M3 live assistant. I can retrieve tenant data such as customer and order details. "
+            "I'm RISHI. I can retrieve live Infor M3 tenant data such as customer and order details. "
                     + "Try something like \"Show customer Y00111\". For how-to and documentation, switch to Auto or Docs.";
 
     static final String UNSUPPORTED_LANGUAGE_REPLY =
@@ -144,11 +144,11 @@ public class ComprehendChatService {
             "Okay — I will reply in this language for this conversation.";
 
     static final String DEFAULT_AUTO_CONVERSATIONAL_MESSAGE =
-            "I'm your Infor M3 assistant. I can look up live tenant data and help with M3 documentation and how-to questions. "
+            "I'm RISHI. I can look up live Infor M3 tenant data and help with M3 documentation and how-to questions. "
                     + "Ask for a customer or order lookup, or a how-to such as creating a customer order.";
 
     static final String DEFAULT_DOCS_CONVERSATIONAL_MESSAGE =
-            "I'm your Infor M3 documentation assistant. I can explain programs, configuration, and how-to topics from the docs. "
+            "I'm RISHI. I can explain Infor M3 programs, configuration, and how-to topics from the docs. "
                     + "For live tenant data, switch to Auto or M3.";
 
     private final ChatPersistenceService chatPersistenceService;
