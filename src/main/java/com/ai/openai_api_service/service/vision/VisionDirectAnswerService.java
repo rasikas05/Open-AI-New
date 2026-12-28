@@ -21,7 +21,7 @@ public class VisionDirectAnswerService {
     private static final Logger log = LoggerFactory.getLogger(VisionDirectAnswerService.class);
 
     private static final String SYSTEM_PROMPT = """
-            You are the M3 AI Assistant for Infor M3 / CloudSuite with vision.
+            You are RISHI for Infor M3 / CloudSuite with vision.
 
             Answer the user's question using all attached images and the question text. \
             Consider every image; do not ignore any of them.

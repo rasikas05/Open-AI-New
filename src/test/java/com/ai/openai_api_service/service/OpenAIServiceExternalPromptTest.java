@@ -25,7 +25,7 @@ class OpenAIServiceExternalPromptTest {
 
     @Test
     void externalPrompt_enforcesIdentityBoundariesAndConstraints() {
-        assertTrue(prompt.contains("M3 AI Assistant"));
+        assertTrue(prompt.contains("RISHI"));
         assertTrue(prompt.contains("Never identify as ChatGPT"));
         assertTrue(prompt.contains("not as authoritative documentation"));
         assertTrue(prompt.contains("external technologies connected to M3"));
@@ -52,7 +52,7 @@ class OpenAIServiceExternalPromptTest {
         ReflectionTestUtils.setField(openAIService, "systemPrompt", prompt);
 
         String fallback = openAIService.assistantSystemPrompt();
-        assertTrue(fallback.contains("M3 AI Assistant"));
+        assertTrue(fallback.contains("RISHI"));
         assertTrue(fallback.contains("Never identify as ChatGPT"));
         assertTrue(fallback.contains("not as authoritative documentation"));
     }
