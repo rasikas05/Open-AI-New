@@ -291,6 +291,25 @@ class McpOrchestratorServiceTest {
     }
 
     @Test
+    void handleChat_withSubjectAndNoIdToken_isAccepted() {
+        properties.setEnabled(true);
+        stubDiscovery();
+        when(llmClient.completeWithTools(anyList(), anyList(), any(), any(), anyString()))
+                .thenReturn(textResult("Hello from MCP"));
+
+        McpChatRequest request = new McpChatRequest();
+        request.setMessage("hello");
+
+        McpChatResponse response = orchestrator.handleChat(
+                request,
+                new McpCallerIdentity("user-sub-1", null)
+        );
+
+        assertTrue(response.isSuccess());
+        assertEquals("Hello from MCP", response.getMessage());
+    }
+
+    @Test
     void handleChat_whenBedrockFails_mapsToMcpException() {
         properties.setEnabled(true);
         stubDiscovery();

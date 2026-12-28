@@ -7,7 +7,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
- * Extracts Cognito JWT subject and raw Bearer ID token for MCP propagation.
+ * Extracts the Spring-authenticated caller subject for MCP.
+ * Bearer token extraction is retained for diagnostics only; Node M2M MCP does not use it.
  */
 public final class McpIdentitySupport {
 

@@ -33,9 +33,6 @@ class WorkMateChatServiceTest {
     private static final String DEM = "EM47JBNURMACJZ8F_DEM";
 
     @Mock
-    private WorkMateIdTokenProvider idTokenProvider;
-
-    @Mock
     private McpOrchestratorService mcpOrchestratorService;
 
     private WorkMateProperties properties;
@@ -46,12 +43,11 @@ class WorkMateChatServiceTest {
         properties = new WorkMateProperties();
         properties.setEnabled(true);
         properties.setAllowedTenantCodes(List.of(DEM));
-        service = new WorkMateChatService(properties, idTokenProvider, mcpOrchestratorService);
+        service = new WorkMateChatService(properties, mcpOrchestratorService);
     }
 
     @Test
-    void chat_buildsEmployeeSubjectAndTechnicalToken() {
-        when(idTokenProvider.requireIdToken()).thenReturn("service-id-token");
+    void chat_buildsEmployeeSubjectWithoutTechnicalIdToken() {
         when(mcpOrchestratorService.handleChat(any(McpChatRequest.class), any(McpCallerIdentity.class)))
                 .thenReturn(new McpChatResponse(true, "ok", "c1", List.of()));
 
@@ -64,7 +60,7 @@ class WorkMateChatServiceTest {
         verify(mcpOrchestratorService).handleChat(any(McpChatRequest.class), identityCaptor.capture());
         McpCallerIdentity identity = identityCaptor.getValue();
         assertEquals(DEM + "|USER01", identity.subject());
-        assertEquals("service-id-token", identity.cognitoIdToken());
+        assertEquals(null, identity.cognitoIdToken());
     }
 
     @Test

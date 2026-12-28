@@ -3,7 +3,6 @@ package com.ai.openai_api_service.mcp.service;
 import com.ai.openai_api_service.mcp.client.ThreeFlowMcpClient;
 import com.ai.openai_api_service.mcp.exception.McpException;
 import com.ai.openai_api_service.mcp.security.McpCallerIdentity;
-import com.ai.openai_api_service.mcp.security.McpIdentitySupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -17,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Internal MCP tool execution with identity meta and argument sanitization.
+ * Internal MCP tool execution with caller-subject checks and argument sanitization.
  */
 @Service
 public class McpToolExecutionService {
@@ -47,10 +46,10 @@ public class McpToolExecutionService {
         if (toolName == null || toolName.isBlank()) {
             throw new McpException(HttpStatus.BAD_REQUEST, "toolName is required");
         }
-        if (identity == null || !identity.hasToken()) {
+        if (identity == null || !identity.hasSubject()) {
             throw new McpException(
                     HttpStatus.UNAUTHORIZED,
-                    "Authenticated Cognito ID token is required for MCP tool execution"
+                    "Authenticated caller is required for MCP tool execution"
             );
         }
 
@@ -66,10 +65,7 @@ public class McpToolExecutionService {
         }
 
         Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put(McpIdentitySupport.META_COGNITO_ID_TOKEN, identity.cognitoIdToken());
-        meta.put(McpIdentitySupport.META_AUTHORIZATION, "Bearer " + identity.cognitoIdToken());
-
-        log.info("Invoking MCP tool name={} hasIdentityMeta=true", toolName);
+        log.info("Invoking MCP tool name={} subjectPresent=true", toolName);
         McpSchema.CallToolResult result = client.callTool(toolName, sanitized, meta);
         if (result == null) {
             throw new McpException(HttpStatus.BAD_GATEWAY, "MCP tool returned no result for '" + toolName + "'");

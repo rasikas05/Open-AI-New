@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.regex.Pattern;
 
 /**
- * WorkMate adapter: tenant allowlist + dual identity + delegate to MCP orchestrator.
+ * WorkMate adapter: tenant allowlist + employee subject + delegate to MCP orchestrator.
  * Does not modify MCP orchestration internals.
  */
 @Service
@@ -27,16 +27,13 @@ public class WorkMateChatService {
     private static final Pattern USER_ID_PATTERN = Pattern.compile("^[A-Za-z0-9._@\\-]{1,128}$");
 
     private final WorkMateProperties properties;
-    private final WorkMateIdTokenProvider idTokenProvider;
     private final McpOrchestratorService mcpOrchestratorService;
 
     public WorkMateChatService(
             WorkMateProperties properties,
-            WorkMateIdTokenProvider idTokenProvider,
             McpOrchestratorService mcpOrchestratorService
     ) {
         this.properties = properties;
-        this.idTokenProvider = idTokenProvider;
         this.mcpOrchestratorService = mcpOrchestratorService;
     }
 
@@ -54,10 +51,9 @@ public class WorkMateChatService {
         assertValidUserId(userId);
 
         String employeeSubject = WorkMateIdentitySupport.employeeSubjectKey(tenantCode, userId);
-        String technicalIdToken = idTokenProvider.requireIdToken();
 
-        // Dual identity: subject = employee key for confirmation; token = technical MCP ID token.
-        McpCallerIdentity identity = new McpCallerIdentity(employeeSubject, technicalIdToken);
+        // Subject = employee key for confirmation. Node MCP uses its own M2M credentials.
+        McpCallerIdentity identity = new McpCallerIdentity(employeeSubject, null);
 
         McpChatRequest mcpRequest = toMcpRequest(request);
 

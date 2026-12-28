@@ -49,7 +49,7 @@ public class WorkMateController {
     @Operation(
             summary = "WorkMate chat",
             description = "M2M-authenticated WorkMate chat. Employee attribution via userId; "
-                    + "technical Cognito ID token is injected server-side. "
+                    + "Node MCP authenticates to 3TFlow with M2M. "
                     + "Confirmation tokens bind to tenantCode|userId."
     )
     public ResponseEntity<McpChatResponse> chat(

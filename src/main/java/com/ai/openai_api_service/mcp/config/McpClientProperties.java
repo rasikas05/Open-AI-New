@@ -28,7 +28,7 @@ public class McpClientProperties {
 
     /**
      * Working directory for the STDIO child process (Node MCP project root).
-     * Required so the server can load its local {@code .env} (e.g. {@code USER_ID_TOKEN}).
+     * Required so the Node server can load its local {@code .env} (API hosts and 3TFlow M2M).
      */
     private String workingDirectory;
 

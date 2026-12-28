@@ -80,6 +80,7 @@ class McpChatControllerTest {
         verify(mcpOrchestratorService).handleChat(any(McpChatRequest.class), identityCaptor.capture());
         assertEquals("cognito-id-token-xyz", identityCaptor.getValue().cognitoIdToken());
         assertTrue(identityCaptor.getValue().hasToken());
+        // Node M2M MCP does not consume this token; Spring still authenticates the caller.
     }
 
     @Test

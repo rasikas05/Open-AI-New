@@ -7,12 +7,12 @@ package com.ai.openai_api_service.mcp;
  * <pre>
  * POST http://localhost:8081/mcp/chat
  * Content-Type: application/json
- * Authorization: Bearer &lt;Cognito ID token&gt;
+ * Authorization: Bearer &lt;Spring resource-server JWT&gt;
  * </pre>
  *
- * <p>Requires {@code mcp.client.enabled=true}, valid Cognito JWT (same resource-server issuer as other APIs),
- * and a reachable Node STDIO MCP process. Spring propagates the Bearer token as
- * {@code CallToolRequest._meta.cognito_id_token} (and {@code authorization}).
+ * <p>Requires {@code mcp.client.enabled=true}, valid caller JWT (same resource-server issuer as other APIs),
+ * and a reachable Node STDIO MCP process. Node authenticates to 3TFlow with its own M2M credentials.
+ * Spring does not forward a Cognito user ID token to Node.
  *
  * <h2>1. Read tool</h2>
  * <pre>
@@ -24,7 +24,7 @@ package com.ai.openai_api_service.mcp;
  * }
  * </pre>
  * Expect {@code success=true}, natural-language {@code message}, {@code toolsUsed} may include
- * {@code listTenantProjects} / {@code whoAmI}, {@code confirmationToken=null}, {@code tools=[]}.
+ * {@code listTenantProjects}, {@code confirmationToken=null}, {@code tools=[]}.
  *
  * <h2>2. Write proposal (no execution yet)</h2>
  * <pre>

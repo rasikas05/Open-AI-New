@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Standalone MCP endpoint — independent of {@code /api/chat} and Comprehend chat.
- * Phase 2: Bedrock tool loop with Cognito identity propagation and write confirmation.
+ * Phase 2: Bedrock tool loop with Spring caller identity and write confirmation.
  */
 @RestController
 @RequestMapping("/mcp")
@@ -47,9 +47,8 @@ public class McpChatController {
     ) {
         McpCallerIdentity identity = McpIdentitySupport.fromRequest(httpRequest);
         log.debug(
-                "MCP /mcp/chat entered Phase 2 subjectPresent={} tokenPresent={}",
-                identity.hasSubject(),
-                identity.hasToken()
+                "MCP /mcp/chat entered Phase 2 subjectPresent={}",
+                identity.hasSubject()
         );
         McpChatResponse response = mcpOrchestratorService.handleChat(request, identity);
         return ResponseEntity.ok(response);

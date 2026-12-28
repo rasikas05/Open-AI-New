@@ -2,7 +2,8 @@ package com.ai.openai_api_service.mcp.security;
 
 /**
  * Authenticated caller identity for MCP tool execution.
- * Cognito ID token is for Node meta only — never logged in full.
+ * Subject is the Spring-authenticated caller (or WorkMate tenant|user key).
+ * Cognito ID token is unused by Node M2M MCP and is never logged in full.
  */
 public record McpCallerIdentity(String subject, String cognitoIdToken) {
 

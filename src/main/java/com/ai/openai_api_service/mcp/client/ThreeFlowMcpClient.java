@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Singleton STDIO MCP client wrapping exactly one Node.js child process for the application instance.
@@ -35,6 +36,10 @@ public class ThreeFlowMcpClient {
     private final Object lock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicBoolean processDead = new AtomicBoolean(false);
+    private final AtomicInteger generation = new AtomicInteger(0);
+    private final AtomicInteger reconnectAttempts = new AtomicInteger(0);
+
+    private static final int MAX_RECONNECT_ATTEMPTS = 2;
 
     private McpSyncClient syncClient;
     private StdioClientTransport transport;
@@ -83,6 +88,7 @@ public class ThreeFlowMcpClient {
 
         try {
             syncClient.initialize();
+            processDead.set(false);
             log.info("MCP STDIO client initialized successfully (single child process)");
         } catch (Exception e) {
             processDead.set(true);
@@ -94,27 +100,49 @@ public class ThreeFlowMcpClient {
             );
         }
 
-        // Detect unexpected child exit without spawning a replacement process.
-        Thread watcher = new Thread(this::watchProcessExit, "mcp-stdio-exit-watcher");
+        int watcherGeneration = generation.incrementAndGet();
+        Thread watcher = new Thread(() -> watchProcessExit(watcherGeneration), "mcp-stdio-exit-watcher");
         watcher.setDaemon(true);
         watcher.start();
     }
 
-    private void watchProcessExit() {
+    private void watchProcessExit(int watcherGeneration) {
         try {
-            if (transport != null) {
-                transport.awaitForExit();
+            StdioClientTransport current = this.transport;
+            if (current != null) {
+                current.awaitForExit();
             }
-            if (!closed.get()) {
+            if (!closed.get() && watcherGeneration == generation.get()) {
                 processDead.set(true);
-                log.warn("MCP STDIO child process exited unexpectedly; subsequent calls will fail");
+                log.warn("MCP STDIO child process exited unexpectedly; next call will attempt a bounded reconnect");
             }
         } catch (Exception e) {
-            if (!closed.get()) {
+            if (!closed.get() && watcherGeneration == generation.get()) {
                 processDead.set(true);
                 log.warn("MCP STDIO exit watcher ended: {}", e.toString());
             }
         }
+    }
+
+    private void reconnectIfNeeded() {
+        if (closed.get()) {
+            throw new McpException(HttpStatus.SERVICE_UNAVAILABLE, "MCP client has been shut down");
+        }
+        if (!processDead.get() && syncClient != null && syncClient.isInitialized()) {
+            return;
+        }
+        int attempt = reconnectAttempts.incrementAndGet();
+        if (attempt > MAX_RECONNECT_ATTEMPTS) {
+            throw new McpException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "MCP child process is no longer running and reconnect attempts are exhausted"
+            );
+        }
+        log.warn("Reconnecting MCP STDIO client attempt={}/{}", attempt, MAX_RECONNECT_ATTEMPTS);
+        safeClose();
+        processDead.set(false);
+        connect();
+        reconnectAttempts.set(0);
     }
 
     private void validateConfig() {
@@ -159,7 +187,14 @@ public class ThreeFlowMcpClient {
     }
 
     public boolean isReady() {
-        return !closed.get() && !processDead.get() && syncClient != null && syncClient.isInitialized();
+        synchronized (lock) {
+            try {
+                reconnectIfNeeded();
+            } catch (McpException e) {
+                return false;
+            }
+            return !closed.get() && !processDead.get() && syncClient != null && syncClient.isInitialized();
+        }
     }
 
     /**
@@ -209,15 +244,7 @@ public class ThreeFlowMcpClient {
     }
 
     private void ensureAlive() {
-        if (closed.get()) {
-            throw new McpException(HttpStatus.SERVICE_UNAVAILABLE, "MCP client has been shut down");
-        }
-        if (processDead.get()) {
-            throw new McpException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "MCP child process is no longer running; restart the application to reconnect"
-            );
-        }
+        reconnectIfNeeded();
         if (syncClient == null || !syncClient.isInitialized()) {
             throw new McpException(HttpStatus.SERVICE_UNAVAILABLE, "MCP client is not initialized");
         }

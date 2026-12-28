@@ -51,7 +51,7 @@ public class McpOrchestratorService {
             createTask or createIncidentTicket with those arguments. Do NOT ask the user to confirm in prose \
             and do NOT summarize a proposed write without a tool call — the server intercepts the tool call \
             and issues a confirmationToken. If required arguments are missing, ask only for the missing fields.
-            Prefer read tools (whoAmI, listTenantProjects, getEmployeeDetails) when gathering context.
+            Prefer the read tool listTenantProjects when gathering project context.
             For createTask, call listTenantProjects first, then pass projectName (readable name such as GFT-PUNE). \
             Never ask the user for MongoDB project IDs and never invent project IDs.
             Keep replies concise and factual based on tool results.
@@ -107,12 +107,6 @@ public class McpOrchestratorService {
         }
         if (identity == null || !identity.hasSubject()) {
             throw new McpException(HttpStatus.UNAUTHORIZED, "Authenticated user is required for MCP chat");
-        }
-        if (!identity.hasToken()) {
-            throw new McpException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Cognito Bearer ID token is required for MCP chat (do not rely on static USER_ID_TOKEN)"
-            );
         }
 
         List<McpChatMessageDto> history = historyValidator.validate(request.getHistory());
